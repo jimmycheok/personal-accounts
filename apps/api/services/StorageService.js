@@ -3,21 +3,34 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 
-function getS3Client() {
-  const endpoint = process.env.MINIO_ENDPOINT || 'http://localhost:9000';
-  return new S3Client({
-    endpoint,
+// No MINIO_ENDPOINT means real AWS S3, authenticated by the default chain (the EC2 instance role).
+export function s3ClientConfig(env = process.env) {
+  if (!env.MINIO_ENDPOINT) return { region: env.AWS_REGION };
+  return {
+    endpoint: env.MINIO_ENDPOINT,
     region: 'us-east-1', // MinIO ignores region but S3Client requires it
     credentials: {
-      accessKeyId: process.env.MINIO_ACCESS_KEY || 'pa_minio',
-      secretAccessKey: process.env.MINIO_SECRET_KEY || 'pa_minio_secret',
+      accessKeyId: env.MINIO_ACCESS_KEY || 'pa_minio',
+      secretAccessKey: env.MINIO_SECRET_KEY || 'pa_minio_secret',
     },
-    forcePathStyle: true, // Required for MinIO
-  });
+    forcePathStyle: true,
+  };
+}
+
+export function bucketName(env = process.env) {
+  return env.S3_BUCKET || env.MINIO_BUCKET || 'pa-documents';
+}
+
+export function storageType(env = process.env) {
+  return env.MINIO_ENDPOINT ? 'minio' : 'aws_s3';
+}
+
+function getS3Client() {
+  return new S3Client(s3ClientConfig());
 }
 
 function getBucket() {
-  return process.env.MINIO_BUCKET || 'pa-documents';
+  return bucketName();
 }
 
 function getStoragePath(type, year, month, filename) {
@@ -40,7 +53,7 @@ class StorageService {
       ContentType: mimeType,
     }));
 
-    return { storageType: 'minio', storagePath, fileName, originalName, mimeType, fileSize: fileBuffer.length };
+    return { storageType: storageType(), storagePath, fileName, originalName, mimeType, fileSize: fileBuffer.length };
   }
 
   async download(storagePath) {
@@ -88,7 +101,7 @@ class StorageService {
       continuationToken = res.IsTruncated ? res.NextContinuationToken : undefined;
     } while (continuationToken);
 
-    return { type: 'minio', usedBytes: totalSize };
+    return { type: storageType(), usedBytes: totalSize };
   }
 
   async testConnection() {
