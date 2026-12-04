@@ -45,9 +45,10 @@ SEEDERS=(
 )
 
 cd "$REPO_DIR"
-git checkout production
+BRANCH="${DEPLOY_BRANCH:-production}"
+git checkout "$BRANCH"
 git fetch
-git reset --hard origin/production   # production is rebased, so reset (not pull)
+git reset --hard "origin/$BRANCH"   # production is rebased, so reset (not pull)
 
 # This list lives on `production` while the seeders live on `main`, so a release
 # that deletes or renames one leaves a stale entry here and `set -e` would abort

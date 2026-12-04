@@ -1,7 +1,14 @@
 version: "3.9"
 
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   postgres:
+    logging: *default-logging
     image: postgres:15-alpine
     environment:
       POSTGRES_DB: personal_accountant
@@ -17,6 +24,7 @@ services:
     restart: unless-stopped
 
   mongodb:
+    logging: *default-logging
     image: mongo:7-jammy
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
@@ -30,41 +38,9 @@ services:
       retries: 5
     restart: unless-stopped
 
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    ports:
-      - "9000:9000"   # API
-      - "9001:9001"   # Console
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
-      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
-    volumes:
-      - minio_data:/data
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
-  minio-init:
-    image: minio/mc:latest
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: >
-      /bin/sh -c "
-      mc alias set local http://minio:9000 $${MINIO_ACCESS_KEY} $${MINIO_SECRET_KEY};
-      mc mb --ignore-existing local/${MINIO_BUCKET:-pa-documents};
-      exit 0;
-      "
-    environment:
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET:-pa-documents}
 
   gotenberg:
+    logging: *default-logging
     image: gotenberg/gotenberg:8
     restart: unless-stopped
     healthcheck:
@@ -74,6 +50,7 @@ services:
       retries: 3
 
   api:
+    logging: *default-logging
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -101,12 +78,9 @@ services:
       AES_SECRET_KEY: ${AES_SECRET_KEY}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       CLAUDE_API_KEY: ${CLAUDE_API_KEY:-}
-      # Storage (MinIO)
-      MINIO_ENDPOINT: http://minio:9000
-      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
-      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
-      MINIO_BUCKET: ${MINIO_BUCKET:-pa-documents}
-      MINIO_PUBLIC_URL: ${MINIO_PUBLIC_URL}
+      # Storage (AWS S3, credentials from the EC2 instance role)
+      AWS_REGION: ${AWS_REGION}
+      S3_BUCKET: ${S3_BUCKET}
       # Email
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -122,6 +96,7 @@ services:
     restart: unless-stopped
 
   web:
+    logging: *default-logging
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -134,4 +109,3 @@ services:
 volumes:
   postgres_data:
   mongodb_data:
-  minio_data:
