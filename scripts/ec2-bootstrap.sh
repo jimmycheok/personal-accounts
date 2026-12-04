@@ -7,7 +7,7 @@ set -euxo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
-apt-get install -y docker.io docker-compose-v2 nginx certbot git
+apt-get install -y docker.io docker-compose-v2 nginx certbot python3-certbot-nginx git
 snap install aws-cli --classic
 
 # Second guard behind the compose file's own limits; an unrotated log filled the old disk.
