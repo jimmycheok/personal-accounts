@@ -2,7 +2,7 @@
 #
 # Migration only: restore a BytePlus export bundle onto this EC2 host.
 #
-#   restore-bundle.sh s3://pa-documents-406868032413/_migration/pa-bundle-<ts>.tgz [--rehearsal]
+#   restore-bundle.sh s3://pa-documents-406868032413-my/_migration/pa-bundle-<ts>.tgz [--rehearsal]
 #
 # Makes the bucket mirror the export exactly (sync --delete), so never run it after the
 # cutover. --rehearsal blanks SMTP_HOST so restored reminders can't email real customers.
@@ -11,7 +11,8 @@ set -euo pipefail
 
 BUNDLE="${1:?usage: restore-bundle.sh <s3-uri> [--rehearsal]}"
 REHEARSAL="${2:-}"
-BUCKET=pa-documents-406868032413
+BUCKET=pa-documents-406868032413-my
+export AWS_DEFAULT_REGION=ap-southeast-5
 REPO=/root/personal-accounts
 WORK=/root/migration
 COMPOSE="docker compose -f docker-compose.prod.yml"
@@ -28,7 +29,7 @@ done
 echo "== .env"
 {
   grep -v '^MINIO_' "$SRC/env"
-  echo "AWS_REGION=ap-southeast-1"
+  echo "AWS_REGION=ap-southeast-5"
   echo "S3_BUCKET=$BUCKET"
 } > "$REPO/.env"
 [ "$REHEARSAL" = "--rehearsal" ] && sed -i 's/^SMTP_HOST=.*/SMTP_HOST=/' "$REPO/.env"

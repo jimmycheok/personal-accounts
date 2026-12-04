@@ -113,6 +113,10 @@ echo "Prerequisite accounts present."
 echo "=== Starting services ==="
 $COMPOSE up -d
 
+# Each build leaves the previous images and cache behind; on a 20G disk that adds up.
+docker image prune -f >/dev/null
+docker builder prune -f --filter until=168h >/dev/null
+
 cat <<'NEXT'
 
 === Deploy complete ===
