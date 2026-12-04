@@ -158,7 +158,7 @@ router.get('/storage-config', async (req, res, next) => {
 router.post('/storage-config/test', async (req, res, next) => {
   try {
     const result = await StorageService.testConnection();
-    res.json({ success: true, message: 'MinIO connection successful!' });
+    res.json({ success: true, message: 'Storage connection successful!' });
   } catch (err) { res.status(400).json({ success: false, error: err.message }); }
 });
 
