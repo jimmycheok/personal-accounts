@@ -140,6 +140,19 @@ class JournalEntryService {
     }
   }
 
+  // Re-sending must replace a source's entry, not add a second one. Post first so a
+  // failed post leaves the old entry intact, then drop the entries that existed before.
+  async repostAutoEntry(sourceType, sourceId, post) {
+    const stale = await JournalEntry.findAll({
+      where: { source_type: sourceType, source_id: sourceId, is_auto: true },
+    });
+    await post();
+    for (const entry of stale) {
+      await JournalEntryLine.destroy({ where: { journal_entry_id: entry.id } });
+      await entry.destroy();
+    }
+  }
+
   // ── Detect non-default accounts before an automatic repost ──────────
   /**
    * Returns the sorted, de-duplicated account codes used by the posted

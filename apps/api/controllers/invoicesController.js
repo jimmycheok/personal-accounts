@@ -203,6 +203,9 @@ export async function send(req, res, next) {
   try {
     const invoice = await Invoice.findByPk(req.params.id);
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+    if (['paid', 'void'].includes(invoice.status)) {
+      return res.status(400).json({ error: 'Cannot send a paid or void invoice' });
+    }
     const prev = { status: invoice.status, sent_at: invoice.sent_at };
     await invoice.update({ status: 'sent', sent_at: new Date() });
     // The GL is the source of truth for cash flow, dashboard and tax, so an
@@ -210,17 +213,17 @@ export async function send(req, res, next) {
     // lines when present, otherwise derive them. If the GL post fails, undo
     // the status change so we never leave a "sent" invoice without an entry.
     try {
-      if (req.body.journal_lines?.length) {
-        await JournalEntryService.createAutoEntry({
-          entryDate: invoice.issue_date,
-          description: `Invoice ${invoice.invoice_number} issued`,
-          lines: req.body.journal_lines.map(l => ({ accountId: l.account_id, debit: parseFloat(l.debit || 0), credit: parseFloat(l.credit || 0), description: l.description })),
-          sourceType: 'invoice',
-          sourceId: invoice.id,
-        });
-      } else {
-        await JournalEntryService.onInvoiceSent(invoice);
-      }
+      await JournalEntryService.repostAutoEntry('invoice', invoice.id, () =>
+        req.body.journal_lines?.length
+          ? JournalEntryService.createAutoEntry({
+              entryDate: invoice.issue_date,
+              description: `Invoice ${invoice.invoice_number} issued`,
+              lines: req.body.journal_lines.map(l => ({ accountId: l.account_id, debit: parseFloat(l.debit || 0), credit: parseFloat(l.credit || 0), description: l.description })),
+              sourceType: 'invoice',
+              sourceId: invoice.id,
+            })
+          : JournalEntryService.onInvoiceSent(invoice),
+      );
     } catch (err) {
       // The original GL error is the real cause and must survive. A failed cleanup
       // is logged loudly instead: that record now has no journal entry and will
