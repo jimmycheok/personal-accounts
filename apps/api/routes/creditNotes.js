@@ -129,15 +129,18 @@ router.post('/:id/send', async (req, res, next) => {
   try {
     const cn = await CreditNote.findByPk(req.params.id);
     if (!cn) return res.status(404).json({ error: 'Credit note not found' });
+    if (cn.status === 'cancelled') return res.status(400).json({ error: 'Cannot send a cancelled credit note' });
     await cn.update({ status: 'submitted', sent_at: new Date() });
     if (req.body.journal_lines?.length) {
-      await JournalEntryService.createAutoEntry({
-        entryDate: cn.issue_date,
-        description: `Credit note ${cn.credit_note_number} issued`,
-        lines: req.body.journal_lines.map(l => ({ accountId: l.account_id, debit: parseFloat(l.debit || 0), credit: parseFloat(l.credit || 0), description: l.description })),
-        sourceType: 'credit_note',
-        sourceId: cn.id,
-      });
+      await JournalEntryService.repostAutoEntry('credit_note', cn.id, () =>
+        JournalEntryService.createAutoEntry({
+          entryDate: cn.issue_date,
+          description: `Credit note ${cn.credit_note_number} issued`,
+          lines: req.body.journal_lines.map(l => ({ accountId: l.account_id, debit: parseFloat(l.debit || 0), credit: parseFloat(l.credit || 0), description: l.description })),
+          sourceType: 'credit_note',
+          sourceId: cn.id,
+        }),
+      );
     }
     res.json(cn);
   } catch (err) { next(err); }
